@@ -1,0 +1,6 @@
+{
+  "name": "SSLC Admin",
+  "description": "Administrator portal for Karnataka SSLC Master 2027 to upload, manage, edit, and publish Model Question Papers, LBA materials, Previous Year Papers, and textbook chapters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

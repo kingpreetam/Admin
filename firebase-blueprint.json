@@ -1,0 +1,253 @@
+{
+  "entities": {
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Verified administrator account record for Karnataka SSLC Master 2027 Admin Portal.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of the administrator" },
+        "email": { "type": "string", "format": "email", "description": "Verified Google email address" },
+        "displayName": { "type": "string", "description": "Administrator full name (e.g. Preetam Badiger)" },
+        "role": { "type": "string", "enum": ["super_admin", "admin"], "description": "Administrator role" },
+        "passcodeEnabled": { "type": "boolean", "description": "Whether secondary console lock passcode is active" },
+        "passcodeHash": { "type": "string", "description": "Optional PBKDF2-SHA256 salted passcode hash" },
+        "passcodeSalt": { "type": "string", "description": "Optional random Base64 salt for console passcode" },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last sign-in (FieldValue.serverTimestamp())" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp (FieldValue.serverTimestamp())" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp (FieldValue.serverTimestamp())" }
+      },
+      "required": ["uid", "email", "displayName", "role", "passcodeEnabled", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Karnataka SSLC 2026-27 core subject catalog entry.",
+      "type": "object",
+      "properties": {
+        "subjectName": { "type": "string", "description": "Subject display name" },
+        "subjectCode": { "type": "string", "description": "KSEAB subject code" },
+        "medium": { "type": "string", "description": "Instruction medium" },
+        "displayOrder": { "type": "integer", "description": "Display ordering index (1-6)" },
+        "chapterCount": { "type": "integer", "description": "Number of chapters assigned to subject" },
+        "description": { "type": "string", "description": "Optional subject summary" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"], "description": "Visibility status for student app" },
+        "updatedBy": { "type": "string", "description": "UID of admin who last updated" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["subjectName", "subjectCode", "medium", "displayOrder", "chapterCount", "publicationStatus", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "TextbookChapter": {
+      "title": "TextbookChapter",
+      "description": "Verified KTBS/KSEAB Karnataka SSLC 2026-27 textbook chapter with assigned materials.",
+      "type": "object",
+      "properties": {
+        "subjectId": { "type": "string", "description": "Subject identifier" },
+        "subjectName": { "type": "string", "description": "Subject display name" },
+        "chapterNumber": { "type": "integer", "description": "Ordered chapter number" },
+        "chapterName": { "type": "string", "description": "Official textbook chapter title" },
+        "part": { "type": "string", "description": "Book section/discipline (e.g., Part 1, History, Prose)" },
+        "description": { "type": "string", "description": "Optional syllabus notes" },
+        "notesPdfUrl": { "type": "string", "description": "Optional HTTPS URL or cloud blob URI for chapter notes PDF" },
+        "notesFileName": { "type": "string", "description": "Original filename of notes PDF" },
+        "notesFileSizeBytes": { "type": "integer", "description": "File size in bytes" },
+        "notesBlobId": { "type": "string", "description": "Optional chunked cloud file ID" },
+        "assignedMcqCount": { "type": "integer", "description": "Number of assigned MCQs" },
+        "assignedLbaCount": { "type": "integer", "description": "Number of assigned LBA questions" },
+        "assignedPyqCount": { "type": "integer", "description": "Number of assigned PYQs" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadedBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subjectId", "subjectName", "chapterNumber", "chapterName", "part", "assignedMcqCount", "assignedLbaCount", "assignedPyqCount", "publicationStatus", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "ModelPaper": {
+      "title": "ModelPaper",
+      "description": "Karnataka SSLC 2027 Model Question Paper (1-24) with PDF, answer key, and publication lifecycle.",
+      "type": "object",
+      "properties": {
+        "paperNumber": { "type": "integer", "description": "Model paper slot number (1 to 24)" },
+        "subject": { "type": "string", "enum": ["Mathematics", "Science", "Social Science", "English", "Kannada", "Hindi"] },
+        "subjectId": { "type": "string" },
+        "title": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "description": { "type": "string" },
+        "pdfUrl": { "type": "string" },
+        "pdfFileName": { "type": "string" },
+        "pdfFileSizeBytes": { "type": "integer" },
+        "pdfPageCount": { "type": "integer" },
+        "pdfBlobId": { "type": "string" },
+        "pdfStorageProvider": { "type": "string", "enum": ["firebase_storage", "firestore_chunks", "external_https", "none"] },
+        "pdfChecksum": { "type": "string" },
+        "answerKeyUrl": { "type": "string" },
+        "answerKeyFileName": { "type": "string" },
+        "answerKeyFileSizeBytes": { "type": "integer" },
+        "answerKeyBlobId": { "type": "string" },
+        "answerKeyNotes": { "type": "string" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadStatus": { "type": "string", "enum": ["pending", "uploaded", "failed"] },
+        "uploadedBy": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paperNumber", "subject", "subjectId", "title", "academicYear", "description", "pdfFileSizeBytes", "pdfPageCount", "publicationStatus", "uploadStatus", "uploadedBy", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "LbaMaterial": {
+      "title": "LbaMaterial",
+      "description": "Lesson-Based Assessment (LBA) material organized by subject and chapter with PDF, Q&A, MCQs, and explanations.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string", "enum": ["Mathematics", "Science", "Social Science", "English", "Kannada", "Hindi"] },
+        "subjectId": { "type": "string" },
+        "chapterNumber": { "type": "integer" },
+        "chapterName": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "title": { "type": "string" },
+        "pdfUrl": { "type": "string" },
+        "pdfFileName": { "type": "string" },
+        "pdfFileSizeBytes": { "type": "integer" },
+        "pdfPageCount": { "type": "integer" },
+        "pdfBlobId": { "type": "string" },
+        "pdfStorageProvider": { "type": "string", "enum": ["firebase_storage", "firestore_chunks", "external_https", "none"] },
+        "pdfChecksum": { "type": "string" },
+        "questions": { "type": "array", "description": "Bounded list (max 50) of Q&A objects" },
+        "mcqs": { "type": "array", "description": "Bounded list (max 50) of MCQ objects" },
+        "explanations": { "type": "string" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadStatus": { "type": "string", "enum": ["pending", "uploaded", "failed"] },
+        "uploadedBy": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subject", "subjectId", "chapterNumber", "chapterName", "title", "questions", "mcqs", "explanations", "pdfFileSizeBytes", "pdfPageCount", "publicationStatus", "uploadStatus", "uploadedBy", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "PreviousYearPaper": {
+      "title": "PreviousYearPaper",
+      "description": "Karnataka SSLC Previous Year Question Paper (PYQ) with exam year, medium, PDF, answer key, and solutions.",
+      "type": "object",
+      "properties": {
+        "subject": { "type": "string", "enum": ["Mathematics", "Science", "Social Science", "English", "Kannada", "Hindi"] },
+        "subjectId": { "type": "string" },
+        "examinationYear": { "type": "integer" },
+        "examSeries": { "type": "string" },
+        "medium": { "type": "string", "enum": ["English", "Kannada", "Hindi"] },
+        "title": { "type": "string" },
+        "pdfUrl": { "type": "string" },
+        "pdfFileName": { "type": "string" },
+        "pdfFileSizeBytes": { "type": "integer" },
+        "pdfPageCount": { "type": "integer" },
+        "pdfBlobId": { "type": "string" },
+        "pdfStorageProvider": { "type": "string", "enum": ["firebase_storage", "firestore_chunks", "external_https", "none"] },
+        "pdfChecksum": { "type": "string" },
+        "answerKeyUrl": { "type": "string" },
+        "answerKeyFileName": { "type": "string" },
+        "answerKeyFileSizeBytes": { "type": "integer" },
+        "answerKeyBlobId": { "type": "string" },
+        "solutionsText": { "type": "string" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadStatus": { "type": "string", "enum": ["pending", "uploaded", "failed"] },
+        "uploadedBy": { "type": "string" },
+        "uploadedByName": { "type": "string" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subject", "subjectId", "examinationYear", "examSeries", "medium", "title", "solutionsText", "pdfFileSizeBytes", "pdfPageCount", "publicationStatus", "uploadStatus", "uploadedBy", "uploadedByName", "createdAt", "updatedAt"]
+    },
+    "CloudFileManifest": {
+      "title": "CloudFileManifest",
+      "description": "Metadata manifest for a chunked PDF file stored in cloud blob storage.",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "pageCount": { "type": "integer" },
+        "sha256Checksum": { "type": "string" },
+        "category": { "type": "string", "enum": ["model_paper", "lba", "pyq", "chapter_notes", "answer_key"] },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileName", "mimeType", "fileSizeBytes", "chunkCount", "pageCount", "sha256Checksum", "category", "publicationStatus", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "CloudFileChunk": {
+      "title": "CloudFileChunk",
+      "description": "Single Base64-encoded binary chunk of a validated PDF document.",
+      "type": "object",
+      "properties": {
+        "fileId": { "type": "string" },
+        "chunkIndex": { "type": "integer" },
+        "dataBase64": { "type": "string" },
+        "publicationStatus": { "type": "string", "enum": ["draft", "published", "archived"] },
+        "uploadedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fileId", "chunkIndex", "dataBase64", "publicationStatus", "uploadedBy", "createdAt"]
+    },
+    "UploadAuditLog": {
+      "title": "UploadAuditLog",
+      "description": "Immutable administrator security and upload audit event.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "enum": ["upload", "replace", "create", "edit", "publish", "unpublish", "archive", "delete", "upload_failed"] },
+        "category": { "type": "string", "enum": ["model_paper", "lba", "pyq", "chapter", "subject", "system"] },
+        "documentId": { "type": "string" },
+        "documentTitle": { "type": "string" },
+        "subject": { "type": "string" },
+        "status": { "type": "string", "enum": ["success", "failed"] },
+        "fileSizeBytes": { "type": "integer" },
+        "errorMessage": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "actorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "category", "documentId", "documentTitle", "subject", "status", "fileSizeBytes", "actorUid", "actorEmail", "actorName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminProfile" },
+      "description": "Authorized administrator accounts and security settings"
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Six core Karnataka SSLC subjects"
+    },
+    "/textbook_chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/TextbookChapter" },
+      "description": "Verified KTBS/KSEAB Karnataka SSLC 2026-27 textbook chapters"
+    },
+    "/model_papers/{documentId}": {
+      "schema": { "$ref": "#/entities/ModelPaper" },
+      "description": "Model Question Papers 1-24 metadata and publication state"
+    },
+    "/lba_materials/{documentId}": {
+      "schema": { "$ref": "#/entities/LbaMaterial" },
+      "description": "Chapter-wise Lesson-Based Assessment (LBA) materials"
+    },
+    "/previous_year_papers/{documentId}": {
+      "schema": { "$ref": "#/entities/PreviousYearPaper" },
+      "description": "Previous Year Question Papers (PYQs) by year and medium"
+    },
+    "/cloud_files/{fileId}": {
+      "schema": { "$ref": "#/entities/CloudFileManifest" },
+      "description": "Cloud PDF file manifests separate from educational metadata"
+    },
+    "/cloud_files/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CloudFileChunk" },
+      "description": "Validated PDF binary chunks with denormalized publicationStatus"
+    },
+    "/upload_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UploadAuditLog" },
+      "description": "Immutable audit logs of uploads, edits, publishes, deletions, and failures"
+    }
+  }
+}

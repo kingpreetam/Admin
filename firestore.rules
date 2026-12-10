@@ -1,0 +1,479 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Security Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Verified Super Administrator (Preetam Badiger) — requires verified email token
+    function isSuperAdminEmail() {
+      return isSignedIn() &&
+             request.auth.token.email == 'preetambadiger265@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    // Full Admin check (for get, create, update, delete — never placed inside allow list)
+    function isAdmin() {
+      return isSuperAdminEmail() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidSubjectName(s) {
+      return s is string && s in ['Mathematics', 'Science', 'Social Science', 'English', 'Kannada', 'Hindi'];
+    }
+
+    function isValidPublicationStatus(s) {
+      return s is string && s in ['draft', 'published', 'archived'];
+    }
+
+    function isValidUploadStatus(s) {
+      return s is string && s in ['pending', 'uploaded', 'failed'];
+    }
+
+    function isValidStorageProvider(s) {
+      return s is string && s in ['firebase_storage', 'firestore_chunks', 'external_https', 'none'];
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNonNegativeInt(data, field, maxVal) {
+      return !(field in data) || data[field] == null || (data[field] is int && data[field] >= 0 && data[field] <= maxVal);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] == null || isValidTimestamp(data[field]);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidAdminProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.role is string && data.role in ['super_admin', 'admin'] &&
+             data.passcodeEnabled is bool &&
+             isOptionalString(data, 'passcodeHash', 200) &&
+             isOptionalString(data, 'passcodeSalt', 100) &&
+             isOptionalTimestamp(data, 'lastLoginAt') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSubject(data) {
+      return isValidSubjectName(data.subjectName) &&
+             data.subjectCode is string && data.subjectCode.size() >= 1 && data.subjectCode.size() <= 32 &&
+             data.medium is string && data.medium.size() >= 1 && data.medium.size() <= 60 &&
+             data.displayOrder is int && data.displayOrder >= 1 && data.displayOrder <= 20 &&
+             data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 200 &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isOptionalString(data, 'description', 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTextbookChapter(data) {
+      return data.subjectId is string && isValidId(data.subjectId) &&
+             isValidSubjectName(data.subjectName) &&
+             data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 100 &&
+             data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+             data.part is string && data.part.size() <= 60 &&
+             isOptionalString(data, 'description', 1000) &&
+             isOptionalString(data, 'notesPdfUrl', 2000) &&
+             isOptionalString(data, 'notesFileName', 255) &&
+             isOptionalNonNegativeInt(data, 'notesFileSizeBytes', 52428800) &&
+             isOptionalString(data, 'notesBlobId', 128) &&
+             data.assignedMcqCount is int && data.assignedMcqCount >= 0 && data.assignedMcqCount <= 5000 &&
+             data.assignedLbaCount is int && data.assignedLbaCount >= 0 && data.assignedLbaCount <= 5000 &&
+             data.assignedPyqCount is int && data.assignedPyqCount >= 0 && data.assignedPyqCount <= 5000 &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidModelPaper(data) {
+      return data.paperNumber is int && data.paperNumber >= 1 && data.paperNumber <= 24 &&
+             isValidSubjectName(data.subject) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+             data.description is string && data.description.size() <= 2000 &&
+             isOptionalString(data, 'pdfUrl', 2000) &&
+             isOptionalString(data, 'pdfFileName', 255) &&
+             data.pdfFileSizeBytes is int && data.pdfFileSizeBytes >= 0 && data.pdfFileSizeBytes <= 52428800 &&
+             data.pdfPageCount is int && data.pdfPageCount >= 0 && data.pdfPageCount <= 1000 &&
+             isOptionalString(data, 'pdfBlobId', 128) &&
+             (!('pdfStorageProvider' in data) || data.pdfStorageProvider == null || isValidStorageProvider(data.pdfStorageProvider)) &&
+             isOptionalString(data, 'pdfChecksum', 128) &&
+             isOptionalString(data, 'answerKeyUrl', 2000) &&
+             isOptionalString(data, 'answerKeyFileName', 255) &&
+             isOptionalNonNegativeInt(data, 'answerKeyFileSizeBytes', 52428800) &&
+             isOptionalString(data, 'answerKeyBlobId', 128) &&
+             isOptionalString(data, 'answerKeyNotes', 4000) &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             isValidUploadStatus(data.uploadStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120 &&
+             isOptionalTimestamp(data, 'publishedAt') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLbaMaterial(data) {
+      return isValidSubjectName(data.subject) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.chapterNumber is int && data.chapterNumber >= 1 && data.chapterNumber <= 100 &&
+             data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 200 &&
+             isOptionalString(data, 'chapterId', 128) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isOptionalString(data, 'pdfUrl', 2000) &&
+             isOptionalString(data, 'pdfFileName', 255) &&
+             data.pdfFileSizeBytes is int && data.pdfFileSizeBytes >= 0 && data.pdfFileSizeBytes <= 52428800 &&
+             data.pdfPageCount is int && data.pdfPageCount >= 0 && data.pdfPageCount <= 1000 &&
+             isOptionalString(data, 'pdfBlobId', 128) &&
+             (!('pdfStorageProvider' in data) || data.pdfStorageProvider == null || isValidStorageProvider(data.pdfStorageProvider)) &&
+             isOptionalString(data, 'pdfChecksum', 128) &&
+             data.questions is list && data.questions.size() <= 50 &&
+             (data.questions.size() == 0 || data.questions[0] is map) &&
+             data.mcqs is list && data.mcqs.size() <= 50 &&
+             (data.mcqs.size() == 0 || data.mcqs[0] is map) &&
+             data.explanations is string && data.explanations.size() <= 8000 &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             isValidUploadStatus(data.uploadStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120 &&
+             isOptionalTimestamp(data, 'publishedAt') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPreviousYearPaper(data) {
+      return isValidSubjectName(data.subject) &&
+             data.subjectId is string && isValidId(data.subjectId) &&
+             data.examinationYear is int && data.examinationYear >= 2000 && data.examinationYear <= 2035 &&
+             data.examSeries is string && data.examSeries.size() >= 1 && data.examSeries.size() <= 60 &&
+             data.medium is string && data.medium in ['English', 'Kannada', 'Hindi'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isOptionalString(data, 'pdfUrl', 2000) &&
+             isOptionalString(data, 'pdfFileName', 255) &&
+             data.pdfFileSizeBytes is int && data.pdfFileSizeBytes >= 0 && data.pdfFileSizeBytes <= 52428800 &&
+             data.pdfPageCount is int && data.pdfPageCount >= 0 && data.pdfPageCount <= 1000 &&
+             isOptionalString(data, 'pdfBlobId', 128) &&
+             (!('pdfStorageProvider' in data) || data.pdfStorageProvider == null || isValidStorageProvider(data.pdfStorageProvider)) &&
+             isOptionalString(data, 'pdfChecksum', 128) &&
+             isOptionalString(data, 'answerKeyUrl', 2000) &&
+             isOptionalString(data, 'answerKeyFileName', 255) &&
+             isOptionalNonNegativeInt(data, 'answerKeyFileSizeBytes', 52428800) &&
+             isOptionalString(data, 'answerKeyBlobId', 128) &&
+             data.solutionsText is string && data.solutionsText.size() <= 8000 &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             isValidUploadStatus(data.uploadStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 120 &&
+             isOptionalTimestamp(data, 'publishedAt') &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudFileManifest(data) {
+      return data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+             data.mimeType == 'application/pdf' &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 15728640 &&
+             data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 50 &&
+             data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 1000 &&
+             data.sha256Checksum is string && data.sha256Checksum.size() == 64 &&
+             data.category is string && data.category in ['model_paper', 'lba', 'pyq', 'chapter_notes', 'answer_key'] &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCloudFileChunk(data, fileId) {
+      return data.fileId == fileId &&
+             data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 50 &&
+             data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 750000 &&
+             isValidPublicationStatus(data.publicationStatus) &&
+             data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return data.action is string && data.action in ['upload', 'replace', 'create', 'edit', 'publish', 'unpublish', 'archive', 'delete', 'upload_failed'] &&
+             data.category is string && data.category in ['model_paper', 'lba', 'pyq', 'chapter', 'subject', 'system'] &&
+             data.documentId is string && data.documentId.size() <= 128 &&
+             data.documentTitle is string && data.documentTitle.size() >= 1 && data.documentTitle.size() <= 200 &&
+             data.subject is string && data.subject.size() <= 60 &&
+             data.status is string && data.status in ['success', 'failed'] &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 52428800 &&
+             isOptionalString(data, 'errorMessage', 1000) &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 200 &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Admins Collection (Strict PII & RBAC Isolation)
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isSuperAdminEmail();
+
+      allow create: if isSignedIn() &&
+                       isValidId(adminId) &&
+                       isValidAdminProfile(incoming()) &&
+                       incoming().uid == adminId &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'passcodeEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'role', 'passcodeEnabled', 'passcodeHash', 'passcodeSalt', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+                       isSuperAdminEmail() &&
+                       ((adminId == request.auth.uid && incoming().role == 'super_admin') ||
+                        (adminId != request.auth.uid && incoming().role == 'admin'));
+
+      allow update: if isSignedIn() &&
+                       isValidId(adminId) &&
+                       isValidAdminProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isSuperAdminEmail() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'passcodeEnabled', 'passcodeHash', 'passcodeSalt', 'lastLoginAt', 'updatedAt'])) ||
+                         (isAdmin() &&
+                          request.auth.uid == adminId &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'passcodeEnabled', 'passcodeHash', 'passcodeSalt', 'lastLoginAt', 'updatedAt']))
+                       );
+
+      allow delete: if isSuperAdminEmail() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Subjects Collection
+    // -------------------------------------------------------------------------
+    match /subjects/{subjectId} {
+      allow get: if isSignedIn() && isValidId(subjectId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().updatedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(subjectId) &&
+                       isValidSubject(incoming()) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['subjectName', 'subjectCode', 'medium', 'displayOrder', 'chapterCount', 'publicationStatus', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['subjectName', 'subjectCode', 'medium', 'displayOrder', 'chapterCount', 'description', 'publicationStatus', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(subjectId) &&
+                       isValidSubject(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['subjectName', 'subjectCode', 'medium', 'displayOrder', 'chapterCount', 'description', 'publicationStatus', 'updatedBy', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(subjectId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Textbook Chapters Collection
+    // -------------------------------------------------------------------------
+    match /textbook_chapters/{chapterId} {
+      allow get: if isSignedIn() && isValidId(chapterId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(chapterId) &&
+                       isValidTextbookChapter(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['subjectId', 'subjectName', 'chapterNumber', 'chapterName', 'part', 'assignedMcqCount', 'assignedLbaCount', 'assignedPyqCount', 'publicationStatus', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['subjectId', 'subjectName', 'chapterNumber', 'chapterName', 'part', 'description', 'notesPdfUrl', 'notesFileName', 'notesFileSizeBytes', 'notesBlobId', 'assignedMcqCount', 'assignedLbaCount', 'assignedPyqCount', 'publicationStatus', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(chapterId) &&
+                       isValidTextbookChapter(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'subjectName', 'chapterNumber', 'chapterName', 'part', 'description', 'notesPdfUrl', 'notesFileName', 'notesFileSizeBytes', 'notesBlobId', 'assignedMcqCount', 'assignedLbaCount', 'assignedPyqCount', 'publicationStatus', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(chapterId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Model Question Papers (1-24)
+    // -------------------------------------------------------------------------
+    match /model_papers/{documentId} {
+      allow get: if isSignedIn() && isValidId(documentId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidModelPaper(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['paperNumber', 'subject', 'subjectId', 'title', 'academicYear', 'description', 'pdfFileSizeBytes', 'pdfPageCount', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['paperNumber', 'subject', 'subjectId', 'title', 'academicYear', 'description', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'answerKeyUrl', 'answerKeyFileName', 'answerKeyFileSizeBytes', 'answerKeyBlobId', 'answerKeyNotes', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'publishedAt', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidModelPaper(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['paperNumber', 'subject', 'subjectId', 'title', 'academicYear', 'description', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'answerKeyUrl', 'answerKeyFileName', 'answerKeyFileSizeBytes', 'answerKeyBlobId', 'answerKeyNotes', 'publicationStatus', 'uploadStatus', 'uploadedByName', 'publishedAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(documentId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. LBA Materials Collection
+    // -------------------------------------------------------------------------
+    match /lba_materials/{documentId} {
+      allow get: if isSignedIn() && isValidId(documentId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidLbaMaterial(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['subject', 'subjectId', 'chapterNumber', 'chapterName', 'title', 'questions', 'mcqs', 'explanations', 'pdfFileSizeBytes', 'pdfPageCount', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['subject', 'subjectId', 'chapterNumber', 'chapterName', 'chapterId', 'title', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'questions', 'mcqs', 'explanations', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'publishedAt', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidLbaMaterial(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'subjectId', 'chapterNumber', 'chapterName', 'chapterId', 'title', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'questions', 'mcqs', 'explanations', 'publicationStatus', 'uploadStatus', 'uploadedByName', 'publishedAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(documentId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Previous Year Question Papers (PYQs)
+    // -------------------------------------------------------------------------
+    match /previous_year_papers/{documentId} {
+      allow get: if isSignedIn() && isValidId(documentId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidPreviousYearPaper(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['subject', 'subjectId', 'examinationYear', 'examSeries', 'medium', 'title', 'solutionsText', 'pdfFileSizeBytes', 'pdfPageCount', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['subject', 'subjectId', 'examinationYear', 'examSeries', 'medium', 'title', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'answerKeyUrl', 'answerKeyFileName', 'answerKeyFileSizeBytes', 'answerKeyBlobId', 'solutionsText', 'publicationStatus', 'uploadStatus', 'uploadedBy', 'uploadedByName', 'publishedAt', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(documentId) &&
+                       isValidPreviousYearPaper(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'subjectId', 'examinationYear', 'examSeries', 'medium', 'title', 'pdfUrl', 'pdfFileName', 'pdfFileSizeBytes', 'pdfPageCount', 'pdfBlobId', 'pdfStorageProvider', 'pdfChecksum', 'answerKeyUrl', 'answerKeyFileName', 'answerKeyFileSizeBytes', 'answerKeyBlobId', 'solutionsText', 'publicationStatus', 'uploadStatus', 'uploadedByName', 'publishedAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(documentId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. Cloud PDF File Blobs & Chunks (Separate from Document Metadata)
+    // -------------------------------------------------------------------------
+    match /cloud_files/{fileId} {
+      allow get: if isSignedIn() && isValidId(fileId) && (isAdmin() || existing().publicationStatus == 'published');
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+      allow create: if isSignedIn() &&
+                       isValidId(fileId) &&
+                       isValidCloudFileManifest(incoming()) &&
+                       incoming().uploadedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['fileName', 'mimeType', 'fileSizeBytes', 'chunkCount', 'pageCount', 'sha256Checksum', 'category', 'publicationStatus', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['fileName', 'mimeType', 'fileSizeBytes', 'chunkCount', 'pageCount', 'sha256Checksum', 'category', 'publicationStatus', 'uploadedBy', 'createdAt', 'updatedAt']) &&
+                       isAdmin();
+
+      allow update: if isSignedIn() &&
+                       isValidId(fileId) &&
+                       isValidCloudFileManifest(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().uploadedBy == existing().uploadedBy &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['publicationStatus', 'updatedAt']) &&
+                       isAdmin();
+
+      allow delete: if isSignedIn() && isValidId(fileId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isSignedIn() && isValidId(fileId) && isValidId(chunkId) && (isAdmin() || existing().publicationStatus == 'published');
+        allow list: if isSignedIn() && isValidId(fileId) && (isSuperAdminEmail() || existing().uploadedBy == request.auth.uid || existing().publicationStatus == 'published');
+
+        allow create: if isSignedIn() &&
+                         isValidId(fileId) &&
+                         isValidId(chunkId) &&
+                         isValidCloudFileChunk(incoming(), fileId) &&
+                         incoming().uploadedBy == request.auth.uid &&
+                         incoming().keys().hasAll(['fileId', 'chunkIndex', 'dataBase64', 'publicationStatus', 'uploadedBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['fileId', 'chunkIndex', 'dataBase64', 'publicationStatus', 'uploadedBy', 'createdAt']) &&
+                         isAdmin();
+
+        allow update: if isSignedIn() &&
+                         isValidId(fileId) &&
+                         isValidId(chunkId) &&
+                         isValidCloudFileChunk(incoming(), fileId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().uploadedBy == existing().uploadedBy &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['publicationStatus']) &&
+                         isAdmin();
+
+        allow delete: if isSignedIn() && isValidId(fileId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Immutable Upload & Security Audit Logs
+    // -------------------------------------------------------------------------
+    match /upload_audit_logs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && isAdmin();
+      allow list: if isSignedIn() && (isSuperAdminEmail() || existing().actorUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid &&
+                       incoming().keys().hasAll(['action', 'category', 'documentId', 'documentTitle', 'subject', 'status', 'fileSizeBytes', 'actorUid', 'actorEmail', 'actorName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['action', 'category', 'documentId', 'documentTitle', 'subject', 'status', 'fileSizeBytes', 'errorMessage', 'actorUid', 'actorEmail', 'actorName', 'createdAt']) &&
+                       isAdmin();
+
+      allow update, delete: if false;
+    }
+  }
+}
